@@ -137,19 +137,15 @@ export default async function handler(
     const tomorrow = resolveActualFactDay(data.fact?.data as FactCollection | undefined, new Date(Date.now() + 86400000), KYIV_TIMEZONE).day;
     const powerStatus = resolvePowerStatus(resolvedFact.day, subTypeReason, tomorrow);
 
-    const ru = req.query.lang === "ru";
     const lines = reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason, tomorrow) }));
-    const describe = (status: PowerStatus) => {
-      if (status.has_power === null) return ru ? "График недоступен." : "Графік недоступний.";
-      const state = status.has_power ? (ru ? "По графику свет есть." : "За графіком світло є.") : (ru ? "По графику света нет." : "За графіком світла немає.");
-      const time = status.next_off ?? status.next_on;
-      const date = status.next_off_date ?? status.next_on_date;
-      if (!time || !date) return state + (ru ? " Следующее изменение неизвестно." : " Наступна зміна невідома.");
-      const label = status.has_power ? (ru ? "Отключение" : "Відключення") : (ru ? "Включение" : "Увімкнення");
-      const day = new Date(date + "T12:00:00Z").toLocaleDateString(ru ? "ru-RU" : "uk-UA", { day: "numeric", month: "long", timeZone: KYIV_TIMEZONE });
-      return state + " " + label + " " + day + " " + (ru ? "в" : "о") + " " + time + ".";
-    };
-    const message = line === "all" && lines.length ? lines.map(item => (ru ? "Линия " : "Лінія ") + item.line + ". " + describe(item.current_status)).join(" ") : describe(powerStatus);
+    const scheduleFor = (reason: string | null, day: FactDay) => reason ? normalizeReason(reason).map(key => day[key]).find(Boolean) ?? null : null;
+    const tomorrowFact = resolveActualFactDay(data.fact?.data as FactCollection | undefined, new Date(Date.now() + 86400000), KYIV_TIMEZONE);
+    const schedule = [resolvedFact, tomorrowFact].map(fact => ({
+      date: fact.key ? new Date(Number(fact.key) * 1000).toLocaleDateString("sv-SE", { timeZone: KYIV_TIMEZONE }) : null,
+      lines: (line === "all" ? reasons.map((reason, index) => ({reason, index})) : [{reason: subTypeReason, index: selectedIndex}]).map(({reason, index}) => ({
+        line: index + 1, sub_type_reason: reason, slots: scheduleFor(reason, fact.day)
+      }))
+    }));
     res.status(200).json({
       ok: true,
       address: `${city}, ${street}, ${house}`,
@@ -158,7 +154,7 @@ export default async function handler(
       sub_type_reason: subTypeReason,
       fact_day_key: resolvedFact.key,
       current_status: powerStatus,
-      message,
+      ...(req.query.schedule === "1" ? { schedule } : {}),
       ...(line === "all" ? { lines } : {}),
     });
   } catch (error) {
