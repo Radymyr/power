@@ -142,6 +142,7 @@ export default async function handler(
       sub_type_reason: subTypeReason,
       fact_day_key: resolvedFact.key,
       current_status: powerStatus,
+      ...(req.query.debug === "1" ? { schedule_diagnostic: Object.fromEntries(Object.entries(data.fact?.data ?? {}).filter(([key]) => /^\d{10}$/.test(key)).slice(0, 7).map(([key, day]) => [key, Object.fromEntries(reasons.filter((reason): reason is string => typeof reason === "string").map(reason => [reason, normalizeReason(reason).map(variant => (day as FactDay)[variant]).find(Boolean) ?? null]))])) } : {}),
       ...(line === "all" ? { lines: reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason) })) } : {}),
     });
   } catch (error) {
