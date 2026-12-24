@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Project Power API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     API для получения информации о плановых и фактических отключениях электроэнергии от DTEK.
     Основной сценарий: получить `current_status` по адресу и использовать в интеграциях.
@@ -35,6 +35,14 @@ paths:
             type: string
             example: "1"
           description: Номер дома
+        - in: query
+          name: line
+          required: false
+          schema:
+            type: string
+            default: "1"
+            example: "all"
+          description: Номер группы в массиве DTEK (1, 2, ...) или all для всех групп. Порядок линий требует проверки.
       responses:
         '200':
           description: Успешный ответ
@@ -118,6 +126,19 @@ components:
           nullable: true
         current_status:
           $ref: '#/components/schemas/PowerStatus'
+        lines:
+          type: array
+          description: Возвращается при line=all
+          items:
+            type: object
+            properties:
+              line:
+                type: integer
+              sub_type_reason:
+                type: string
+                nullable: true
+              current_status:
+                $ref: '#/components/schemas/PowerStatus'
       required: [ok, address, now, outages, sub_type_reason, fact_day_key, current_status]
     ErrorResponse:
       type: object
