@@ -36,12 +36,12 @@ export function getCurrentPowerStatus(
   }
 
   if (!outages || typeof outages !== "object") {
-    return { has_power: null, next_off: null, next_on: null };
+    return { has_power: null, next_off: null, next_on: null, next_off_date: null, next_on_date: null };
   }
 
   const schedule = outages[typeReason];
   if (!schedule || typeof schedule !== "object") {
-    return { has_power: null, next_off: null, next_on: null };
+    return { has_power: null, next_off: null, next_on: null, next_off_date: null, next_on_date: null };
   }
 
   const local = getZonedDateParts(now, timeZone);
@@ -52,9 +52,11 @@ export function getCurrentPowerStatus(
   const hasPower = getSlotState(currentValue, currentHalf as 0 | 1);
 
   if (hasPower === null) {
-    return { has_power: null, next_off: null, next_on: null };
+    return { has_power: null, next_off: null, next_on: null, next_off_date: null, next_on_date: null };
   }
 
+  const dateFor = (index: number) => new Date(Date.UTC(local.year, local.month - 1, local.day + (index >= 48 ? 1 : 0))).toISOString().slice(0, 10);
+  let eventDate: string | null = null;
   let nextOff: string | null = null;
   let nextOn: string | null = null;
 
@@ -74,10 +76,12 @@ export function getCurrentPowerStatus(
 
     if (hasPower && nextOff === null && state === false) {
       nextOff = formatHalfHourIndex(nextIndex);
+      eventDate = dateFor(nextIndex);
     }
 
     if (!hasPower && nextOn === null && state === true) {
       nextOn = formatHalfHourIndex(nextIndex);
+      eventDate = dateFor(nextIndex);
     }
 
     if ((hasPower && nextOff !== null) || (!hasPower && nextOn !== null)) {
@@ -89,5 +93,7 @@ export function getCurrentPowerStatus(
     has_power: hasPower,
     next_off: nextOff,
     next_on: nextOn,
+    next_off_date: nextOff ? eventDate : null,
+    next_on_date: nextOn ? eventDate : null,
   };
 }
