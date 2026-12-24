@@ -114,6 +114,7 @@ export default async function handler(
         ok: false,
         error: "Invalid DTEK payload",
         details: "Response structure does not contain data field",
+        ...(req.query.debug === "1" ? { diagnostic: { payload_type: data === null ? "null" : Array.isArray(data) ? "array" : typeof data, keys: data && typeof data === "object" ? Object.keys(data).slice(0, 30) : [], fields: data && typeof data === "object" ? Object.fromEntries(Object.entries(data).slice(0, 30).map(([key, value]) => [key, Array.isArray(value) ? { type: "array", length: value.length } : { type: value === null ? "null" : typeof value }])) : {} } } : {}),
       });
       return;
     }
