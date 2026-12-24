@@ -2,7 +2,7 @@ import { fetchDtekData } from "../src/dtek-client.js";
 import { resolveActualFactDay } from "../src/fact.js";
 import { getCurrentPowerStatus } from "../src/power-status.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { FactDay } from "../src/types.js";
+import type { FactDay, FactCollection, PowerStatus } from "../src/types.js";
 
 const DEFAULT_CITY = "Ваш город";
 const DEFAULT_STREET = "Ваша улица";
@@ -52,9 +52,9 @@ function resolvePowerStatus(
   factDay: FactDay,
   subTypeReason: string | null,
   tomorrow?: FactDay,
-): { has_power: boolean | null; next_off: string | null; next_on: string | null } {
+): PowerStatus {
   if (!subTypeReason) {
-    return { has_power: null, next_off: null, next_on: null };
+    return { has_power: null, next_off: null, next_on: null, next_off_date: null, next_on_date: null };
   }
 
   for (const reason of normalizeReason(subTypeReason)) {
@@ -70,7 +70,7 @@ function resolvePowerStatus(
     }
   }
 
-  return { has_power: null, next_off: null, next_on: null };
+  return { has_power: null, next_off: null, next_on: null, next_off_date: null, next_on_date: null };
 }
 
 function isValidDtekPayload(data: unknown): data is { data: unknown; fact?: { data?: unknown } } {
@@ -130,13 +130,26 @@ export default async function handler(
     }
     const subTypeReason = reasons[selectedIndex] ?? null;
     const resolvedFact = resolveActualFactDay(
-      data.fact?.data,
+      data.fact?.data as FactCollection | undefined,
       new Date(),
       KYIV_TIMEZONE,
     );
-    const tomorrow = resolveActualFactDay(data.fact?.data, new Date(Date.now() + 86400000), KYIV_TIMEZONE).day;
+    const tomorrow = resolveActualFactDay(data.fact?.data as FactCollection | undefined, new Date(Date.now() + 86400000), KYIV_TIMEZONE).day;
     const powerStatus = resolvePowerStatus(resolvedFact.day, subTypeReason, tomorrow);
 
+    const ru = req.query.lang === "ru";
+    const lines = reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason, tomorrow) }));
+    const describe = (status: PowerStatus) => {
+      if (status.has_power === null) return ru ? "График недоступен." : "Графік недоступний.";
+      const state = status.has_power ? (ru ? "По графику свет есть." : "За графіком світло є.") : (ru ? "По графику света нет." : "За графіком світла немає.");
+      const time = status.next_off ?? status.next_on;
+      const date = status.next_off_date ?? status.next_on_date;
+      if (!time || !date) return state + (ru ? " Следующее изменение неизвестно." : " Наступна зміна невідома.");
+      const label = status.has_power ? (ru ? "Отключение" : "Відключення") : (ru ? "Включение" : "Увімкнення");
+      const day = new Date(date + "T12:00:00Z").toLocaleDateString(ru ? "ru-RU" : "uk-UA", { day: "numeric", month: "long", timeZone: KYIV_TIMEZONE });
+      return state + " " + label + " " + day + " " + (ru ? "в" : "о") + " " + time + ".";
+    };
+    const message = line === "all" && lines.length ? lines.map(item => (ru ? "Линия " : "Лінія ") + item.line + ". " + describe(item.current_status)).join(" ") : describe(powerStatus);
     res.status(200).json({
       ok: true,
       address: `${city}, ${street}, ${house}`,
@@ -145,8 +158,8 @@ export default async function handler(
       sub_type_reason: subTypeReason,
       fact_day_key: resolvedFact.key,
       current_status: powerStatus,
-      ...(req.query.debug === "1" ? { schedule_diagnostic: Object.fromEntries(Object.entries(data.fact?.data ?? {}).filter(([key]) => /^\d{10}$/.test(key)).slice(0, 7).map(([key, day]) => [key, Object.fromEntries(reasons.filter((reason): reason is string => typeof reason === "string").map(reason => [reason, normalizeReason(reason).map(variant => (day as FactDay)[variant]).find(Boolean) ?? null]))])) } : {}),
-      ...(line === "all" ? { lines: reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason, tomorrow) })) } : {}),
+      message,
+      ...(line === "all" ? { lines } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
