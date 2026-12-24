@@ -43,12 +43,9 @@ function normalizeReason(reason: string): string[] {
   return Array.from(variants);
 }
 
-function extractSubTypeReason(outages: Record<string, unknown>): string | null {
+function extractSubTypeReasons(outages: Record<string, unknown>): (string | null)[] {
   const raw = outages.sub_type_reason;
-  if (!Array.isArray(raw) || typeof raw[0] !== "string") {
-    return null;
-  }
-  return raw[0];
+  return Array.isArray(raw) ? raw.map(value => typeof value === "string" ? value : null) : [];
 }
 
 function resolvePowerStatus(
@@ -104,6 +101,12 @@ export default async function handler(
     return;
   }
 
+  const line = req.query.line ?? "1";
+  if (typeof line !== "string" || !/^(all|[1-9][0-9]*)$/.test(line)) {
+    res.status(400).json({ ok: false, error: "Invalid line parameter" });
+    return;
+  }
+
   try {
     const data = await fetchDtekData({ city, street });
     if (!isValidDtekPayload(data)) {
@@ -116,7 +119,13 @@ export default async function handler(
     }
 
     const outages = getHouseData(data.data, house);
-    const subTypeReason = extractSubTypeReason(outages);
+    const reasons = extractSubTypeReasons(outages);
+    const selectedIndex = line === "all" ? 0 : Number(line) - 1;
+    if (req.query.line !== undefined && line !== "all" && selectedIndex >= reasons.length) {
+      res.status(400).json({ ok: false, error: "Requested line is unavailable" });
+      return;
+    }
+    const subTypeReason = reasons[selectedIndex] ?? null;
     const resolvedFact = resolveActualFactDay(
       data.fact?.data,
       new Date(),
@@ -132,6 +141,7 @@ export default async function handler(
       sub_type_reason: subTypeReason,
       fact_day_key: resolvedFact.key,
       current_status: powerStatus,
+      ...(line === "all" ? { lines: reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason) })) } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
