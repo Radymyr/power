@@ -5,6 +5,7 @@ interface PowerStatusOptions {
   now?: Date;
   timeZone?: string;
   typeReason: string;
+  tomorrow?: FactDay;
 }
 
 function getSlotState(value: SlotValue | undefined, half: 0 | 1): boolean | null {
@@ -57,16 +58,18 @@ export function getCurrentPowerStatus(
   let nextOff: string | null = null;
   let nextOn: string | null = null;
 
-  for (let shift = 1; shift <= 96; shift += 1) {
+  for (let shift = 1; currentIndex + shift < 96; shift += 1) {
     const nextIndex = currentIndex + shift;
     const slotHour = Math.floor((nextIndex % 48) / 2);
     const slotHalf = (nextIndex % 2) as 0 | 1;
     const slotKey = String(slotHour + 1);
-    const value = schedule[slotKey];
+    const nextSchedule = nextIndex < 48 ? schedule : options.tomorrow?.[typeReason];
+    if (!nextSchedule) break;
+    const value = nextSchedule[slotKey];
     const state = getSlotState(value, slotHalf);
 
     if (state === null) {
-      continue;
+      break;
     }
 
     if (hasPower && nextOff === null && state === false) {
