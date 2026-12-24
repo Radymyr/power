@@ -10,4 +10,6 @@ export interface PowerStatus {
   has_power: boolean | null;
   next_off: string | null;
   next_on: string | null;
+  next_off_date: string | null;
+  next_on_date: string | null;
 }
