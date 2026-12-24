@@ -34,12 +34,15 @@ describe("getCurrentPowerStatus", () => {
       now: new Date("2026-01-15T21:50:00.000Z"), // 23:50 Europe/Kyiv
       timeZone: "Europe/Kyiv",
       typeReason: "GPV2.1",
+      tomorrow: outages,
     });
 
     expect(result).toEqual({
       has_power: false,
       next_off: null,
       next_on: "00:30",
+      next_on_date: "2026-01-16",
+      next_off_date: null,
     });
   });
 
@@ -53,12 +56,15 @@ describe("getCurrentPowerStatus", () => {
       now: new Date("2026-01-15T21:50:00.000Z"), // 23:50 Europe/Kyiv
       timeZone: "Europe/Kyiv",
       typeReason: "GPV2.1",
+      tomorrow: outages,
     });
 
     expect(result).toEqual({
       has_power: true,
       next_off: "00:30",
       next_on: null,
+      next_on_date: null,
+      next_off_date: "2026-01-16",
     });
   });
 });
