@@ -51,6 +51,7 @@ function extractSubTypeReasons(outages: Record<string, unknown>): (string | null
 function resolvePowerStatus(
   factDay: FactDay,
   subTypeReason: string | null,
+  tomorrow?: FactDay,
 ): { has_power: boolean | null; next_off: string | null; next_on: string | null } {
   if (!subTypeReason) {
     return { has_power: null, next_off: null, next_on: null };
@@ -61,6 +62,7 @@ function resolvePowerStatus(
       now: new Date(),
       timeZone: KYIV_TIMEZONE,
       typeReason: reason,
+      tomorrow,
     });
 
     if (status.has_power !== null || status.next_off !== null || status.next_on !== null) {
@@ -132,7 +134,8 @@ export default async function handler(
       new Date(),
       KYIV_TIMEZONE,
     );
-    const powerStatus = resolvePowerStatus(resolvedFact.day, subTypeReason);
+    const tomorrow = resolveActualFactDay(data.fact?.data, new Date(Date.now() + 86400000), KYIV_TIMEZONE).day;
+    const powerStatus = resolvePowerStatus(resolvedFact.day, subTypeReason, tomorrow);
 
     res.status(200).json({
       ok: true,
@@ -143,7 +146,7 @@ export default async function handler(
       fact_day_key: resolvedFact.key,
       current_status: powerStatus,
       ...(req.query.debug === "1" ? { schedule_diagnostic: Object.fromEntries(Object.entries(data.fact?.data ?? {}).filter(([key]) => /^\d{10}$/.test(key)).slice(0, 7).map(([key, day]) => [key, Object.fromEntries(reasons.filter((reason): reason is string => typeof reason === "string").map(reason => [reason, normalizeReason(reason).map(variant => (day as FactDay)[variant]).find(Boolean) ?? null]))])) } : {}),
-      ...(line === "all" ? { lines: reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason) })) } : {}),
+      ...(line === "all" ? { lines: reasons.map((reason, index) => ({ line: index + 1, sub_type_reason: reason, current_status: resolvePowerStatus(resolvedFact.day, reason, tomorrow) })) } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
