@@ -22,7 +22,7 @@ describe("resolveActualFactDay", () => {
     expect(result.day).toEqual(factData["1768428000"]);
   });
 
-  it("falls back to nearest key when exact key is missing", () => {
+  it("returns no schedule when exact key is missing", () => {
     const factData: FactCollection = {
       "1768341600": {
         "GPV2.1": {
@@ -37,6 +37,7 @@ describe("resolveActualFactDay", () => {
       "Europe/Kyiv",
     );
 
-    expect(result.key).toBe("1768341600");
+    expect(result.key).toBeNull();
+    expect(result.day).toEqual({});
   });
 });
