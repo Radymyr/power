@@ -63,6 +63,7 @@ describe("api/power handler", () => {
                 "24": "no",
               },
             },
+            "1768514400": { "GPV2.1": { "1": "first" } },
           },
         },
       } as Awaited<ReturnType<typeof fetchDtekData>>);
@@ -88,6 +89,7 @@ describe("api/power handler", () => {
         current_status: {
           has_power: false,
           next_on: "00:30",
+          next_on_date: "2026-01-16",
         },
       });
     } finally {
