@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Project Power API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     API для получения информации о плановых и фактических отключениях электроэнергии от DTEK.
     Основной сценарий: получить `current_status` по адресу и использовать в интеграциях.
@@ -43,6 +43,12 @@ paths:
             default: "1"
             example: "all"
           description: Номер группы в массиве DTEK (1, 2, ...) или all для всех групп. Порядок линий требует проверки.
+        - in: query
+          name: schedule
+          schema:
+            type: string
+            enum: ["1"]
+          description: Include available daily schedules for selected lines
       responses:
         '200':
           description: Успешный ответ
@@ -104,7 +110,15 @@ components:
           nullable: true
           description: HH:MM
           example: "05:00"
-      required: [has_power, next_off, next_on]
+        next_off_date:
+          type: string
+          format: date
+          nullable: true
+        next_on_date:
+          type: string
+          format: date
+          nullable: true
+      required: [has_power, next_off, next_on, next_off_date, next_on_date]
     PowerResponse:
       type: object
       properties:
@@ -126,6 +140,32 @@ components:
           nullable: true
         current_status:
           $ref: '#/components/schemas/PowerStatus'
+        schedule:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+                nullable: true
+              lines:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    line:
+                      type: integer
+                    sub_type_reason:
+                      type: string
+                      nullable: true
+                    slots:
+                      type: object
+                      nullable: true
+                      description: Keys 1–24 represent hours 00–23; first/second mean outage in the corresponding half-hour.
+                      additionalProperties:
+                        type: string
+                        enum: [yes, no, first, second]
         lines:
           type: array
           description: Возвращается при line=all
