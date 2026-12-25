@@ -85,6 +85,7 @@ async function fetchOnce(
 ): Promise<DtekAjaxResponse> {
   let browser;
   try {
+    console.info("DTEK Chromium launch", { rss: process.memoryUsage().rss });
     browser = await playwrightChromium.launch({
       args: chromium.args,
       executablePath: await chromium.executablePath(),
@@ -141,29 +142,40 @@ async function fetchOnce(
     );
   } finally {
     if (browser) {
-      await browser.close().catch(error => console.warn("Chromium close failed", error));
+      await browser.close().then(() => console.info("DTEK Chromium closed", { rss: process.memoryUsage().rss })).catch(error => console.warn("Chromium close failed", error));
     }
   }
 }
 
 const cache = new Map<string, { expires: number; value: DtekAjaxResponse }>();
 const pending = new Map<string, Promise<DtekAjaxResponse>>();
+let browserQueue: Promise<void> = Promise.resolve();
+
+async function withBrowserSlot<T>(run: () => Promise<T>): Promise<T> {
+  const previous = browserQueue;
+  let release!: () => void;
+  browserQueue = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try { return await run(); } finally { release(); }
+}
 
 export async function fetchDtekData(params: FetchDtekParams): Promise<DtekAjaxResponse> {
   const key = JSON.stringify([params.city, params.street]);
   const now = Date.now();
   for (const [k, entry] of cache) if (entry.expires <= now) cache.delete(k);
   const cached = cache.get(key);
-  if (cached) return cached.value;
+  if (cached) { console.info("DTEK cache hit"); return cached.value; }
   const existing = pending.get(key);
-  if (existing) return existing;
-  const task = (async () => {
+  if (existing) { console.info("DTEK pending hit"); return existing; }
+  console.info("DTEK cache miss");
+  const task = withBrowserSlot(async () => {
     let value: DtekAjaxResponse;
     try {
       value = await fetchOnce(params);
     } catch (error) {
-      if (!(error instanceof Error) || !/ERR_INSUFFICIENT_RESOURCES|page.goto.*Timeout/i.test(error.message)) throw error;
-      await new Promise(resolve => setTimeout(resolve, 500));
+      if (!(error instanceof Error) || !/ERR_INSUFFICIENT_RESOURCES|page.goto.*Timeout|Target page, context or browser has been closed/i.test(error.message)) throw error;
+      console.warn("DTEK retry", error.message);
+      await new Promise(resolve => setTimeout(resolve, 1000));
       value = await fetchOnce(params);
     }
     if (value?.data && typeof value.data === "object") {
@@ -171,7 +183,7 @@ export async function fetchDtekData(params: FetchDtekParams): Promise<DtekAjaxRe
       cache.set(key, { expires: Date.now() + 60000, value });
     }
     return value;
-  })();
+  });
   pending.set(key, task);
   try {
     return await task;
