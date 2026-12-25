@@ -41,6 +41,7 @@ async function waitForCsrfToken(page: Page, timeoutMs = 15_000): Promise<string>
         }, {});
         return cookieMap._csrf ?? cookieMap["XSRF-TOKEN"] ?? cookieMap.csrf ?? null;
       },
+      undefined,
       { timeout: timeoutMs },
     )
     .catch(() => null);
@@ -79,7 +80,7 @@ async function postDtekAjax(
   );
 }
 
-export async function fetchDtekData(
+async function fetchOnce(
   params: FetchDtekParams,
 ): Promise<DtekAjaxResponse> {
   let browser;
@@ -98,8 +99,14 @@ export async function fetchDtekData(
       Object.defineProperty(navigator, "webdriver", { get: () => false });
     });
 
+    await context.route("**/*", route => {
+      const type = route.request().resourceType();
+      return ["image", "font", "media"].includes(type)
+        ? route.abort()
+        : route.continue();
+    });
     const page = await context.newPage();
-    await page.goto(DTEK_URL, { waitUntil: "domcontentloaded" });
+    await page.goto(DTEK_URL, { waitUntil: "domcontentloaded", timeout: 15000 });
 
     const csrfToken = await waitForCsrfToken(page);
 
@@ -134,7 +141,41 @@ export async function fetchDtekData(
     );
   } finally {
     if (browser) {
-      await browser.close();
+      await browser.close().catch(error => console.warn("Chromium close failed", error));
     }
+  }
+}
+
+const cache = new Map<string, { expires: number; value: DtekAjaxResponse }>();
+const pending = new Map<string, Promise<DtekAjaxResponse>>();
+
+export async function fetchDtekData(params: FetchDtekParams): Promise<DtekAjaxResponse> {
+  const key = JSON.stringify([params.city, params.street]);
+  const now = Date.now();
+  for (const [k, entry] of cache) if (entry.expires <= now) cache.delete(k);
+  const cached = cache.get(key);
+  if (cached) return cached.value;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const task = (async () => {
+    let value: DtekAjaxResponse;
+    try {
+      value = await fetchOnce(params);
+    } catch (error) {
+      if (!(error instanceof Error) || !/ERR_INSUFFICIENT_RESOURCES|page.goto.*Timeout/i.test(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      value = await fetchOnce(params);
+    }
+    if (value?.data && typeof value.data === "object") {
+      if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+      cache.set(key, { expires: Date.now() + 60000, value });
+    }
+    return value;
+  })();
+  pending.set(key, task);
+  try {
+    return await task;
+  } finally {
+    pending.delete(key);
   }
 }
